@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ludo Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        /* Ludo Board Grid Setup */
+        .ludo-board {
+            display: grid;
+            grid-template-columns: repeat(15, 1fr);
+            grid-template-rows: repeat(15, 1fr);
+            width: 90vmin;
+            height: 90vmin;
+            max-width: 600px;
+            max-height: 600px;
+            border: 4px solid #333;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            background-color: white;
+            position: relative;
+        }
+
+        .cell {
+            border: 1px solid #ccc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* Home Nests (6x6 regions) */
+        .nest {
+            grid-area: var(--area);
+            border: 4px solid #333;
+            background-color: var(--color);
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            padding: 1vmin;
+            position: relative;
+        }
+
+        .nest-area-red { --area: 1 / 1 / 7 / 7; --color: #fef2f2; }
+        .nest-area-green { --area: 1 / 10 / 7 / 16; --color: #f0fdf4; }
+        .nest-area-yellow { --area: 10 / 10 / 16 / 16; --color: #fffbeb; }
+        .nest-area-blue { --area: 10 / 1 / 16 / 7; --color: #eff6ff; }
+
+        .nest-token-spot {
+            background-color: white;
+            border: 2px solid var(--border-color);
+            border-radius: 50%;
+            margin: 10%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .nest-area-red .nest-token-spot { --border-color: #DC2626; }
+        .nest-area-green .nest-token-spot { --border-color: #16A34A; }
+        .nest-area-yellow .nest-token-spot { --border-color: #FBBF24; }
+        .nest-area-blue .nest-token-spot { --border-color: #2563EB; }
+
+        /* Path Coloring (Simplified: 3 cells of color) */
+        .color-red { background-color: #F87171; }
+        .color-green { background-color: #4ADE80; }
+        .color-yellow { background-color: #FACC15; }
+        .color-blue { background-color: #60A5FA; }
+
+        /* Start Cells (Safe Zones for getting out) */
+        .start-cell {
+            position: relative;
+        }
+        .start-cell::after {
+            content: '★';
+            position: absolute;
+            font-size: 1.5vmin;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-shadow: 0 0 3px rgba(0,0,0,0.5);
+        }
+
+        /* Home Run Paths (Central 3x6 lanes) */
+        .home-lane-red { background-color: #FEE2E2; }
+        .home-lane-green { background-color: #D1FAE5; }
+        .home-lane-yellow { background-color: #FEF3C7; }
+        .home-lane-blue { background-color: #DBEAFE; }
+
+        /* Center Finish Area (2x2) */
+        .center-finish {
+            grid-area: 7 / 7 / 10 / 10;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            border: 4px solid #333;
+            /* Diamond shape */
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+            background: linear-gradient(45deg, #DC2626 25%, #16A34A 25%, #16A34A 50%, #FBBF24 50%, #FBBF24 75%, #2563EB 75%);
+        }
+
+        /* Token Styling */
+        .token {
+            width: 90%; /* Increased for better visibility */
+            height: 90%; /* Increased for better visibility */
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2vmin;
+            font-weight: bold;
+            z-index: 10; /* Ensure tokens are always on top */
+        }
+
+        .token:hover {
+            transform: scale(1.1);
+        }
+
+        /* Token is selectable (flashing) */
+        .token.selectable {
+            animation: pulse 0.8s infinite alternate;
+            border: 2px solid #fff;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8), 0 0 10px var(--token-color);
+        }
+
+        /* Token is selected (solid highlight) */
+        .token.selected {
+            animation: none;
+            transform: scale(1.15);
+            border: 4px solid #333;
+            box-shadow: 0 0 15px var(--token-color);
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.1); }
+        }
+
+        /* Dice Styling */
+        .dice {
+            width: 60px;
+            height: 60px;
+            background-color: white;
+            border: 4px solid #333;
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            transition: transform 0.1s;
+        }
+
+        .dice:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body class="p-4">
+    <div id="game-container" class="flex flex-col md:flex-row items-center justify-center p-4 bg-white rounded-xl shadow-2xl space-y-4 md:space-y-0 md:space-x-8">
+        <!-- Control Panel -->
+        <div id="control-panel" class="w-full md:w-auto p-4 bg-gray-100 rounded-lg shadow-inner flex flex-col items-center space-y-4 order-2 md:order-1">
+            <h1 class="text-3xl font-bold text-gray-800 mb-4">Canvas Ludo</h1>
+
+            <!-- Player Setup -->
+            <div id="setup-controls" class="space-y-3">
+                <label class="block text-sm font-medium text-gray-700">Number of Players:</label>
+                <div class="flex space-x-2">
+                    <button onclick="startGame(2)" class="px-4 py-2 bg-indigo-500 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-600 transition duration-150">2 Players</button>
+                    <button onclick="startGame(3)" class="px-4 py-2 bg-indigo-500 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-600 transition duration-150">3 Players</button>
+                    <button onclick="startGame(4)" class="px-4 py-2 bg-indigo-500 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-600 transition duration-150">4 Players</button>
+                </div>
+            </div>
+
+            <!-- Game Status -->
+            <div id="game-status" class="w-full text-center">
+                <p id="current-player-info" class="text-lg font-bold">Please start the game.</p>
+                <p id="message-box" class="text-sm text-gray-600 h-8"></p>
+            </div>
+
+            <!-- Dice and Controls -->
+            <div id="game-controls" class="flex flex-col items-center space-y-4 hidden">
+                <button onclick="rollDice()" id="roll-dice-btn" class="px-6 py-3 bg-red-500 text-white font-extrabold text-lg rounded-xl shadow-xl hover:bg-red-600 transition duration-200">
+                    Roll Dice
+                </button>
+                <div id="dice-display" class="dice">?</div>
+                <p id="roll-result" class="text-2xl font-extrabold text-gray-800 mt-2">Roll: -</p>
+                
+                <!-- NEW MOVE BUTTON -->
+                <button onclick="moveSelectedToken()" id="move-token-btn" class="px-6 py-3 bg-green-500 text-white font-extrabold text-lg rounded-xl shadow-xl hover:bg-green-600 transition duration-200 hidden" disabled>
+                    Move Selected Token
+                </button>
+
+                <!-- End Turn button remains hidden unless player has no moves for non-6 roll -->
+                <button onclick="endTurn()" id="end-turn-btn" class="px-4 py-2 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition duration-150 hidden">
+                    Pass Turn
+                </button>
+            </div>
+        </div>
+
+        <!-- Ludo Board (Main Content) -->
+        <div id="ludo-board-container" class="ludo-board order-1 md:order-2">
+            <!-- Board elements will be generated here by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Modal for Winner -->
+    <div id="winner-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center">
+        <div class="bg-white p-8 rounded-xl shadow-2xl text-center space-y-4">
+            <h2 class="text-3xl font-bold text-green-600">Game Over!</h2>
+            <p id="winner-message" class="text-xl text-gray-800"></p>
+            <button onclick="resetGame()" class="px-6 py-3 bg-indigo-500 text-white font-semibold rounded-lg hover:bg-indigo-600 transition duration-150">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS AND CONFIGURATION ---
+
+        // Player Colors
+        const COLORS = [
+            { name: 'Red', main: '#DC2626', light: '#FEE2E2', index: 0, start: 0, homeEntry: 51 }, // 0-indexed start position
+            { name: 'Green', main: '#16A34A', light: '#D1FAE5', index: 1, start: 13, homeEntry: 12 },
+            { name: 'Yellow', main: '#FBBF24', light: '#FEF3C7', index: 2, start: 26, homeEntry: 25 },
+            { name: 'Blue', main: '#2563EB', light: '#DBEAFE', index: 3, start: 39, homeEntry: 38 }
+        ];
+        const HOME_PATH_START_POS = 52; // Virtual position where home lane starts (52-57)
+        const FINISHED_POS = 58; // Virtual position for finished tokens
+
+        // Board Path Coordinates (15x15 grid, 1-indexed for CSS Grid Area)
+        const MAIN_PATH_COORDS = [
+            // Red start (1,6) -> 0
+            { r: 7, c: 2 }, { r: 7, c: 3 }, { r: 7, c: 4 }, { r: 7, c: 5 }, { r: 6, c: 6 },
+            // 5
+            { r: 5, c: 7 }, { r: 4, c: 7 }, { r: 3, c: 7 }, { r: 2, c: 7 }, { r: 1, c: 7 },
+            // 10
+            { r: 1, c: 8 }, // Corner
+            { r: 1, c: 9 }, // Green Entry - 12
+            { r: 2, c: 9 }, { r: 3, c: 9 }, { r: 4, c: 9 }, { r: 5, c: 9 }, { r: 6, c: 10 },
+            // 17
+            { r: 7, c: 11 }, { r: 7, c: 12 }, { r: 7, c: 13 }, { r: 7, c: 14 }, { r: 7, c: 15 },
+            // 22
+            { r: 8, c: 15 }, // Corner
+            { r: 9, c: 15 }, // Yellow Entry - 25
+            { r: 9, c: 14 }, { r: 9, c: 13 }, { r: 9, c: 12 }, { r: 9, c: 11 }, { r: 10, c: 10 },
+            // 29
+            { r: 11, c: 9 }, { r: 12, c: 9 }, { r: 13, c: 9 }, { r: 14, c: 9 }, { r: 15, c: 9 },
+            // 34
+            { r: 15, c: 8 }, // Corner
+            { r: 15, c: 7 }, // Blue Entry - 38
+            { r: 14, c: 7 }, { r: 13, c: 7 }, { r: 12, c: 7 }, { r: 11, c: 7 }, { r: 10, c: 6 },
+            // 41
+            { r: 9, c: 5 }, { r: 9, c: 4 }, { r: 9, c: 3 }, { r: 9, c: 2 }, { r: 9, c: 1 },
+            // 46
+            { r: 8, c: 1 }, // Corner
+            { r: 7, c: 1 }, // Red Entry - 51
+        ];
+
+        // Home Path Coordinates (6 steps before center)
+        const HOME_PATH_COORDS = [
+            // Red Home (Index 0)
+            [{ r: 8, c: 2 }, { r: 8, c: 3 }, { r: 8, c: 4 }, { r: 8, c: 5 }, { r: 8, c: 6 }, { r: 8, c: 7 }],
+            // Green Home (Index 1)
+            [{ r: 2, c: 8 }, { r: 3, c: 8 }, { r: 4, c: 8 }, { r: 5, c: 8 }, { r: 6, c: 8 }, { r: 7, c: 8 }],
+            // Yellow Home (Index 2)
+            [{ r: 8, c: 14 }, { r: 8, c: 13 }, { r: 8, c: 12 }, { r: 8, c: 11 }, { r: 8, c: 10 }, { r: 8, c: 9 }],
+            // Blue Home (Index 3)
+            [{ r: 14, c: 8 }, { r: 13, c: 8 }, { r: 12, c: 8 }, { r: 11, c: 8 }, { r: 10, c: 8 }, { r: 9, c: 8 }]
+        ];
+
+        // Safe zones (Star squares + Start squares) - 0-indexed
+        const SAFE_SQUARES_INDICES = [
+            0,  // Red Start
+            5,  // Red/Green Corner 1
+            13, // Green Start
+            18, // Green/Yellow Corner 1
+            26, // Yellow Start
+            31, // Yellow/Blue Corner 1
+            39, // Blue Start
+            44, // Blue/Red Corner 1
+        ];
+
+        // --- GAME STATE ---
+        let gameState = {
+            numPlayers: 0,
+            players: [],
+            tokens: {},
+            currentPlayerIndex: 0,
+            diceRoll: 0,
+            gamePhase: 'SETUP', // 'ROLL', 'MOVE_SELECT', 'MOVE_EXECUTE', 'END_TURN'
+            isGameOver: false,
+            activeColors: [],
+            selectedTokenKey: null // Tracks the token key selected for move
+        };
+
+        // --- DOM ELEMENTS ---
+        const boardEl = document.getElementById('ludo-board-container');
+        const setupControlsEl = document.getElementById('setup-controls');
+        const gameControlsEl = document.getElementById('game-controls');
+        const rollDiceBtn = document.getElementById('roll-dice-btn');
+        const diceDisplayEl = document.getElementById('dice-display');
+        const rollResultEl = document.getElementById('roll-result');
+        const currentPlayerInfoEl = document.getElementById('current-player-info');
+        const messageBoxEl = document.getElementById('message-box');
+        const winnerModalEl = document.getElementById('winner-modal');
+        const winnerMessageEl = document.getElementById('winner-message');
+        const endTurnBtn = document.getElementById('end-turn-btn');
+        const moveTokenBtn = document.getElementById('move-token-btn'); 
+
+        // --- INITIALIZATION AND SETUP ---
+
+        function initBoard() {
+            boardEl.innerHTML = '';
+            
+            // 1. Generate 15x15 Cells
+            for (let r = 1; r <= 15; r++) {
+                for (let c = 1; c <= 15; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.style.gridArea = `${r} / ${c}`;
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    boardEl.appendChild(cell);
+                }
+            }
+
+            // 2. Add Home Nests (6x6 regions)
+            const nestAreas = [
+                { class: 'nest-area-red', area: '1 / 1 / 7 / 7' },
+                { class: 'nest-area-green', area: '1 / 10 / 7 / 16' },
+                { class: 'nest-area-yellow', area: '10 / 10 / 16 / 16' },
+                { class: 'nest-area-blue', area: '10 / 1 / 16 / 7' }
+            ];
+
+            nestAreas.forEach((config, playerIndex) => {
+                const nest = document.createElement('div');
+                nest.className = `nest ${config.class}`;
+                nest.style.gridArea = config.area;
+                
+                for (let i = 0; i < 4; i++) {
+                    const spot = document.createElement('div');
+                    spot.className = 'nest-token-spot';
+                    spot.dataset.player = playerIndex;
+                    spot.dataset.token = i;
+                    nest.appendChild(spot);
+                }
+                boardEl.appendChild(nest);
+            });
+
+            // 3. Color Main Path and Home Lanes
+            MAIN_PATH_COORDS.forEach((coord, index) => {
+                const cell = boardEl.querySelector(`[data-row="${coord.r}"][data-col="${coord.c}"]`);
+                if (cell) {
+                    // Mark safe zones (stars)
+                    if (SAFE_SQUARES_INDICES.includes(index)) {
+                        cell.classList.add('start-cell');
+                    }
+                    
+                    // Add player specific colors to start cells (which are also safe cells)
+                    if (index === 0) cell.classList.add('color-red');
+                    if (index === 13) cell.classList.add('color-green');
+                    if (index === 26) cell.classList.add('color-yellow');
+                    if (index === 39) cell.classList.add('color-blue');
+
+                    // Add identifier for positioning tokens
+                    cell.dataset.pathIndex = index;
+                }
+            });
+
+            // Color Home Lanes
+            HOME_PATH_COORDS.forEach((coords, playerIndex) => {
+                const colorClass = `home-lane-${COLORS[playerIndex].name.toLowerCase()}`;
+                coords.forEach((coord, index) => {
+                    const cell = boardEl.querySelector(`[data-row="${coord.r}"][data-col="${coord.c}"]`);
+                    if (cell) {
+                        cell.classList.add(colorClass);
+                        cell.dataset.homePathIndex = playerIndex;
+                        cell.dataset.homeStep = index;
+                    }
+                });
+            });
+
+            // 4. Add Center Finish Area (Diamond)
+            const finish = document.createElement('div');
+            finish.className = 'center-finish';
+            boardEl.appendChild(finish);
+        }
+
+        function startGame(numPlayers) {
+            if (gameState.gamePhase === 'SETUP' || gameState.isGameOver) {
+                initBoard();
+                gameState.numPlayers = numPlayers;
+                gameState.activeColors = COLORS.slice(0, numPlayers);
+                gameState.players = gameState.activeColors.map((color, index) => ({
+                    id: index,
+                    name: color.name,
+                    color: color.main,
+                    startPos: color.start,
+                    homeEntryPos: color.homeEntry, 
+                    nestColor: color.light,
+                    tokensFinished: 0,
+                }));
+                gameState.tokens = {};
+                gameState.currentPlayerIndex = 0;
+                gameState.diceRoll = 0;
+                gameState.gamePhase = 'ROLL';
+                gameState.isGameOver = false;
+                gameState.selectedTokenKey = null; // Reset selection
+
+                // Initialize tokens in the nest
+                gameState.players.forEach(p => {
+                    for (let t = 0; t < 4; t++) {
+                        const tokenKey = `p${p.id}_t${t}`;
+                        gameState.tokens[tokenKey] = {
+                            player: p.id,
+                            token: t,
+                            position: -1, // -1 = Nest, 0-51 = Main Path, 52-57 = Home Path, 58 = Finished
+                        };
+                    }
+                });
+
+                setupControlsEl.classList.add('hidden');
+                gameControlsEl.classList.remove('hidden');
+                winnerModalEl.classList.add('hidden');
+
+                updateUI();
+                setMessage(`Game started with ${numPlayers} players. ${gameState.players[0].name} rolls first!`);
+                console.log("Game started. State:", JSON.stringify(gameState));
+            }
+        }
+
+        function resetGame() {
+            gameState.gamePhase = 'SETUP';
+            gameState.isGameOver = false;
+            gameControlsEl.classList.add('hidden');
+            setupControlsEl.classList.remove('hidden');
+            winnerModalEl.classList.add('hidden');
+            boardEl.innerHTML = '';
+            currentPlayerInfoEl.textContent = 'Please start the game.';
+            rollResultEl.textContent = 'Roll: -';
+            diceDisplayEl.textContent = '?';
+            setMessage('');
+            initBoard(); 
+        }
+
+        // --- GAME LOGIC ---
+
+        function rollDice() {
+            if (gameState.gamePhase !== 'ROLL') return;
+
+            const roll = Math.floor(Math.random() * 6) + 1;
+            gameState.diceRoll = roll;
+            gameState.selectedTokenKey = null; // Clear any old selection
+            
+            console.log(`--- Rolled ${roll} ---`);
+
+            diceDisplayEl.textContent = roll;
+            rollResultEl.textContent = `Roll: ${roll}`;
+            
+            const possibleMoves = getPossibleMoves();
+            
+            if (possibleMoves.length === 0) {
+                setMessage(`No valid moves for ${gameState.players[gameState.currentPlayerIndex].name} with a ${roll}.`);
+                // If it was a 6, the player must pass turn if no move can be made.
+                // If it was NOT a 6, they just end turn/pass.
+                endTurnBtn.classList.remove('hidden');
+                rollDiceBtn.classList.add('hidden');
+                moveTokenBtn.classList.add('hidden'); // Ensure move button is hidden
+                gameState.gamePhase = 'END_TURN';
+            } else {
+                setMessage(`${gameState.players[gameState.currentPlayerIndex].name} rolled a ${roll}. Select a flashing token.`);
+                endTurnBtn.classList.add('hidden');
+                rollDiceBtn.classList.add('hidden');
+                moveTokenBtn.classList.remove('hidden'); // Show move button but keep it disabled until selection
+                gameState.gamePhase = 'MOVE_SELECT';
+            }
+
+            updateUI();
+        }
+
+        function endTurn(extraRoll = false) {
+            const currentP = gameState.players[gameState.currentPlayerIndex];
+            
+            if (!extraRoll) {
+                // Only move to the next player if it's not an extra roll
+                gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.numPlayers;
+            }
+            
+            gameState.diceRoll = 0;
+            gameState.selectedTokenKey = null;
+            gameState.gamePhase = 'ROLL';
+            
+            rollDiceBtn.classList.remove('hidden');
+            endTurnBtn.classList.add('hidden');
+            moveTokenBtn.classList.add('hidden');
+            rollResultEl.textContent = 'Roll: -';
+            diceDisplayEl.textContent = '?';
+            
+            updateUI();
+            setMessage(`${gameState.players[gameState.currentPlayerIndex].name}'s turn. Roll the dice.`);
+            console.log(`Turn ended for ${currentP.name}. Next turn: ${gameState.players[gameState.currentPlayerIndex].name}`);
+        }
+
+        /**
+         * Calculates the new position (0-58) for a token given its current position and a dice roll.
+         */
+        function calculateNewPosition(token, roll) {
+            const player = gameState.players[token.player];
+            const currentPos = token.position;
+            const startPos = player.startPos;
+            const homeEntryPos = player.homeEntryPos;
+
+            if (currentPos === FINISHED_POS) {
+                return { newPos: FINISHED_POS, isValid: false, isEnteringHome: false, isFinished: true };
+            }
+
+            // 1. In Nest (-1)
+            if (currentPos === -1) {
+                if (roll === 6) {
+                    return { newPos: startPos, isValid: true, isEnteringHome: false, isFinished: false };
+                }
+                return { newPos: -1, isValid: false, isEnteringHome: false, isFinished: false };
+            }
+
+            // 2. On Main Path (0-51)
+            if (currentPos >= 0 && currentPos < HOME_PATH_START_POS) {
+                const stepsToEntry = (homeEntryPos - currentPos + 52) % 52;
+                
+                // If current token is exactly on home entry cell
+                if (currentPos === homeEntryPos) {
+                     const stepsIntoHome = roll;
+                     const newHomePos = HOME_PATH_START_POS + stepsIntoHome;
+                     if (newHomePos <= FINISHED_POS) {
+                        return { newPos: newHomePos, isValid: true, isEnteringHome: true, isFinished: newHomePos === FINISHED_POS };
+                    } else {
+                        return { newPos: currentPos, isValid: false, isEnteringHome: true, isFinished: false };
+                    }
+                }
+                
+                if (roll <= stepsToEntry) {
+                    // Standard move on main path
+                    const newPos = (currentPos + roll) % 52;
+                    return { newPos: newPos, isValid: true, isEnteringHome: false, isFinished: false };
+                } else {
+                    // Entering home lane
+                    const stepsIntoHome = roll - stepsToEntry;
+                    const newHomePos = HOME_PATH_START_POS + stepsIntoHome;
+
+                    if (newHomePos <= FINISHED_POS) {
+                        return { newPos: newHomePos, isValid: true, isEnteringHome: true, isFinished: newHomePos === FINISHED_POS };
+                    } else {
+                        // Overshot the finish line
+                        return { newPos: currentPos, isValid: false, isEnteringHome: true, isFinished: false };
+                    }
+                }
+            }
+
+            // 3. On Home Path (52-57)
+            if (currentPos >= HOME_PATH_START_POS && currentPos < FINISHED_POS) {
+                const homeStep = currentPos - HOME_PATH_START_POS; // 0 to 5
+                const newHomeStep = homeStep + roll;
+                
+                if (newHomeStep <= 6) { 
+                    const newPos = HOME_PATH_START_POS + newHomeStep;
+                    return { newPos: newPos, isValid: true, isEnteringHome: true, isFinished: newPos === FINISHED_POS };
+                } else {
+                    // Overshot
+                    return { newPos: currentPos, isValid: false, isEnteringHome: true, isFinished: false };
+                }
+            }
+
+            return { newPos: currentPos, isValid: false, isEnteringHome: false, isFinished: false };
+        }
+
+        function getPossibleMoves() {
+            const playerIndex = gameState.currentPlayerIndex;
+            const roll = gameState.diceRoll;
+
+            const moves = Object.keys(gameState.tokens)
+                .filter(key => gameState.tokens[key].player === playerIndex)
+                .filter(tokenKey => {
+                    const token = gameState.tokens[tokenKey];
+                    return calculateNewPosition(token, roll).isValid;
+                });
+            
+            console.log(`Possible moves for ${gameState.players[playerIndex].name} (Roll ${roll}):`, moves);
+            return moves;
+        }
+
+        /**
+         * Step 1: Handle click to SELECT the token. Does not move yet.
+         */
+        function handleTokenClick(tokenKey) {
+            if (gameState.gamePhase !== 'MOVE_SELECT') return;
+
+            const token = gameState.tokens[tokenKey];
+            const playerIndex = gameState.currentPlayerIndex;
+            const roll = gameState.diceRoll;
+
+            if (token.player !== playerIndex) {
+                setMessage(`That's not your token!`);
+                return;
+            }
+
+            // Check if the move is valid for the clicked token
+            if (!calculateNewPosition(token, roll).isValid) {
+                setMessage("That token cannot move by that amount.");
+                return;
+            }
+
+            // Select or deselect the token
+            if (gameState.selectedTokenKey === tokenKey) {
+                gameState.selectedTokenKey = null;
+                setMessage(`Token deselected. Select a flashing token.`);
+            } else {
+                gameState.selectedTokenKey = tokenKey;
+                setMessage(`Token selected. Click 'Move Selected Token' to confirm.`);
+            }
+            
+            updateUI(); // Redraw to highlight the selected token
+        }
+
+        /**
+         * Step 2: Execute the move for the selected token via the button.
+         */
+        function moveSelectedToken() {
+            const tokenKey = gameState.selectedTokenKey;
+            
+            if (gameState.gamePhase !== 'MOVE_SELECT' || !tokenKey) {
+                setMessage("Please select a token first, or roll the dice.");
+                return;
+            }
+            
+            const token = gameState.tokens[tokenKey];
+            const playerIndex = gameState.currentPlayerIndex;
+            const roll = gameState.diceRoll;
+
+            const move = calculateNewPosition(token, roll);
+
+            if (!move.isValid) {
+                 // Should not happen if selection logic is correct, but safe check.
+                setMessage("Error: Invalid move detected after selection.");
+                gameState.selectedTokenKey = null;
+                updateUI();
+                return;
+            }
+            
+            // --- PERFORM THE MOVE ---
+            const previousPos = token.position;
+            const isFinishing = move.newPos === FINISHED_POS;
+            gameState.tokens[tokenKey].position = move.newPos; // CRUCIAL STATE UPDATE
+            
+            console.log(`Executed move for token ${tokenKey} from ${previousPos} to ${move.newPos}`);
+
+            let extraRoll = roll === 6; // Rolled a 6 always grants extra turn
+
+            // 1. Check for Cutting
+            if (move.newPos >= 0 && move.newPos < HOME_PATH_START_POS && !SAFE_SQUARES_INDICES.includes(move.newPos)) {
+                if (checkAndCutOpponent(tokenKey, move.newPos)) {
+                    extraRoll = true;
+                }
+            }
+
+            // 2. Finishing grants an extra roll
+            if (isFinishing) {
+                gameState.players[playerIndex].tokensFinished++;
+                extraRoll = true;
+                setMessage(`${gameState.players[playerIndex].name}'s token finished! Roll again.`);
+                checkWin(); 
+            }
+            
+            // 3. Determine next phase
+            if (gameState.isGameOver) {
+                 // Do nothing, modal is visible
+            }
+            else if (extraRoll) {
+                gameState.gamePhase = 'ROLL';
+                gameState.diceRoll = 0; // Clear dice roll
+                gameState.selectedTokenKey = null;
+                rollDiceBtn.classList.remove('hidden');
+                moveTokenBtn.classList.add('hidden');
+                setMessage(`${gameState.players[playerIndex].name} gets another roll!`);
+            } else {
+                // Standard move, turn ends
+                endTurn();
+            }
+
+            updateUI(); // CRUCIAL UI REDRAW
+        }
+
+
+        function checkAndCutOpponent(movingTokenKey, newPosition) {
+            const movingPlayerIndex = gameState.tokens[movingTokenKey].player;
+            let cutCount = 0;
+            let gaveExtraRoll = false;
+
+            Object.keys(gameState.tokens).forEach(targetTokenKey => {
+                const targetToken = gameState.tokens[targetTokenKey];
+                
+                // Check if it's an opponent and on the same cell
+                if (targetToken.player !== movingPlayerIndex && targetToken.position === newPosition) {
+                    // Send opponent back to nest
+                    targetToken.position = -1;
+                    cutCount++;
+                    gaveExtraRoll = true;
+                    console.log(`Cut opponent token ${targetTokenKey}! Sent to nest.`);
+                }
+            });
+
+            if (cutCount > 0) {
+                setMessage(`${gameState.players[movingPlayerIndex].name} cut ${cutCount} opponent token(s) and gets a free roll!`);
+            }
+            return gaveExtraRoll;
+        }
+
+        function checkWin() {
+            const playerIndex = gameState.currentPlayerIndex;
+            const currentP = gameState.players[playerIndex];
+            
+            if (currentP.tokensFinished === 4) {
+                gameState.isGameOver = true;
+                gameState.gamePhase = 'OVER';
+                winnerMessageEl.textContent = `${currentP.name} has won the game! Congratulations!`;
+                winnerModalEl.classList.remove('hidden');
+            }
+        }
+
+        // --- UI UPDATES ---
+
+        function updateUI() {
+            // 1. Update Current Player Info
+            const currentP = gameState.players[gameState.currentPlayerIndex];
+            currentPlayerInfoEl.innerHTML = `Current Player: <span style="color:${currentP.color};">${currentP.name}</span>`;
+            
+            // 2. Clear existing tokens
+            document.querySelectorAll('.token').forEach(t => t.remove());
+
+            // 3. Control Button States
+            const possibleMoves = gameState.gamePhase === 'MOVE_SELECT' ? getPossibleMoves() : [];
+            const isTokenSelected = !!gameState.selectedTokenKey;
+
+            rollDiceBtn.disabled = gameState.gamePhase !== 'ROLL';
+            moveTokenBtn.disabled = !isTokenSelected;
+            // Only show move button if we are in the selection phase and there are possible moves
+            moveTokenBtn.classList.toggle('hidden', gameState.gamePhase !== 'MOVE_SELECT' || possibleMoves.length === 0);
+            
+            // 4. Place and style tokens based on current state
+            Object.keys(gameState.tokens).forEach(tokenKey => {
+                const token = gameState.tokens[tokenKey];
+                const player = gameState.players[token.player];
+                let parentEl;
+
+                // Determine parent element based on position
+                if (token.position === -1) {
+                    parentEl = boardEl.querySelector(`.nest-token-spot[data-player="${token.player}"][data-token="${token.token}"]`);
+                } else if (token.position >= 0 && token.position < HOME_PATH_START_POS) {
+                    const coord = MAIN_PATH_COORDS[token.position];
+                    parentEl = boardEl.querySelector(`[data-row="${coord.r}"][data-col="${coord.c}"]`); 
+                } else if (token.position >= HOME_PATH_START_POS && token.position < FINISHED_POS) {
+                    const homeStep = token.position - HOME_PATH_START_POS;
+                    const coord = HOME_PATH_COORDS[token.player][homeStep];
+                    parentEl = boardEl.querySelector(`[data-row="${coord.r}"][data-col="${coord.c}"]`);
+                } else if (token.position === FINISHED_POS) {
+                    parentEl = boardEl.querySelector('.center-finish');
+                }
+                
+                if (parentEl) {
+                    const tokenEl = document.createElement('div');
+                    tokenEl.className = 'token';
+                    
+                    // Tokens use the player's main color, consistent with the house's color theme
+                    tokenEl.style.backgroundColor = player.color; 
+                    tokenEl.style.color = '#fff';
+                    tokenEl.style.setProperty('--token-color', player.color);
+                    
+                    tokenEl.dataset.tokenKey = tokenKey;
+                    tokenEl.textContent = player.name[0]; 
+                    
+                    tokenEl.onclick = null; // Reset handler
+                    tokenEl.classList.remove('selectable', 'selected');
+
+                    if (gameState.gamePhase === 'MOVE_SELECT' && token.player === gameState.currentPlayerIndex) {
+                        const isPossible = possibleMoves.includes(tokenKey);
+                        const isSelected = tokenKey === gameState.selectedTokenKey;
+                        
+                        if (isPossible) {
+                            tokenEl.style.cursor = 'pointer';
+                            tokenEl.onclick = () => handleTokenClick(tokenKey);
+                            
+                            if (isSelected) {
+                                tokenEl.classList.add('selected'); // Solid highlight for selected
+                            } else {
+                                tokenEl.classList.add('selectable'); // Flashing for selectable
+                            }
+                        } else {
+                            tokenEl.style.opacity = '0.6';
+                            tokenEl.style.cursor = 'default';
+                        }
+                    } else {
+                        tokenEl.style.cursor = 'default';
+                    }
+
+                    parentEl.appendChild(tokenEl);
+                }
+            });
+        }
+
+        function setMessage(text) {
+            messageBoxEl.textContent = text;
+        }
+
+        // --- INITIALIZATION ---
+        window.onload = initBoard;
+    </script>
+</body>
+</html>
